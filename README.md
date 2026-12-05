@@ -121,6 +121,12 @@ Role-to-function bindings are AccessManager configuration set at deployment; ADM
   that part. The anchor follows the price with a fade time `tau`, updated at most
   once per `period`; if no swap updates it for min(255 s, 5 x tau) it snaps to the price, so on a quiet pool a fade time
   above 51 s ends abruptly at 255 s.
+- **Continuation fee settings:** the anchor update reads the price at one instant and weights it with the whole time since
+  the last update, so with a `period` that is long against `tau` the anchor follows single readings (63% of the weight at
+  `period = tau`); keep `period <= tau / 4` (at most 22% per reading) unless that is intended. A price move smaller than
+  the swap fee is not traded back by arbitrage, so with a dead band narrower than the swap fee in ticks, a price held
+  inside the fee for about `tau` moves the anchor and makes one direction pay the surcharge. It costs the swap fees on
+  the move, which go to LPs, and the surcharge stays within `cfCap` and the pool cap.
 - **Discounts** are keyed on the PoolManager caller (the router). `currentFee` is the fee without a discount; a quoter
   gets the exact fee a router pays with `feeFor(poolId, zeroForOne, router)` (stable builds: `feeFor(key, zeroForOne,
   router)`), where `router` is the contract that calls `PoolManager.swap`.
