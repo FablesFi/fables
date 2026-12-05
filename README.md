@@ -128,7 +128,10 @@ Role-to-function bindings are AccessManager configuration set at deployment; ADM
   base unit per collection or settle stay in the hook.
 - **Stable fee** (Uniswap's StablePair design): each pool has a reference price, and swaps that move the price away from it
   pay less than swaps that move it back. Inside the pool's optimal band both pay a small fee. Outside it, swaps away pay 0 and
-  swaps back pay a fee that starts high and falls every block. Our changes: the fee is capped at 10%; once the price ratio to
+  swaps back pay a fee that starts high and falls every block. Once it has fully fallen, a swap back still pays at least
+  the gap to the reference for gaps up to about `(1 + 100 / targetMultiplier)` times the optimal band (2x at 100, 3x at
+  50), and never less than the minimum fee, so inside that zone bringing the price back does not pay for a trader
+  without a discount. Our changes: the fee is capped at 10%; once the price ratio to
   the reference is below 0.9, the level the falling fee settles at is held at no less than its value at 0.9, so the fee
   is never below StablePair's (capped at 10%) and can be above it, there and while it falls after such a move; the
   reference can move by about 0.1% at most per minute (a price ratio of at least 0.999)

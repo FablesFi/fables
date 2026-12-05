@@ -468,7 +468,9 @@ abstract contract FablesStableFee is FablesHookCore {
     }
 
     /// StablePair's target, far - close x targetMultiplier / 100; beyond the fee window (price ratio to the reference
-    /// below 0.9) never below its value at the window edge.
+    /// below 0.9) never below its value at the window edge. The target stays at or above the gap to the reference for
+    /// gaps up to about optimalFee x (1 + 100 / targetMultiplier), so inside that zone a swap back does not pay
+    /// without a discount.
     function _targetFee(uint256 cfg, uint256 priceRatioX96, uint256 closeBoundaryFeeE12, uint256 farBoundaryFeeE12)
         internal
         pure
