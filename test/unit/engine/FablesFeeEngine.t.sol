@@ -606,6 +606,11 @@ contract FablesFeeEngineTest is Test, Deployers {
         vm.expectRevert(FablesFeeEngine.InvalidCF.selector);
         hook.configureCF(poolId, 0, 256, 1000, 80, 60, 61);
         hook.configureCF(poolId, 1, 256, 2500, 800, 300, 60);
+        // the slope bound is mode 0's: mode 1 takes any 16-bit slope, up to a flat surcharge
+        hook.configureCF(poolId, 1, 257, 2500, 800, 300, 60);
+        hook.configureCF(poolId, 1, type(uint16).max, 2500, 800, 300, 60);
+        (FeeRef.CFWord memory c,) = hook.cfOf(poolId);
+        assertEq(c.kQ8, type(uint16).max);
         hook.configureCF(poolId, 0, 1, 1, 0, 5, 1);
     }
 

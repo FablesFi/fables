@@ -469,15 +469,16 @@ contract CategoryHandler is Test {
         p %= NPOOLS;
         if (shape % 4 != 0) {
             c.mode = uint8(bound(c.mode, 0, 1));
-            c.k = uint16(bound(c.k, 1, 256));
+            c.k = uint16(bound(c.k, 1, c.mode == 1 ? type(uint16).max : 256));
             c.cfCap = uint24(bound(c.cfCap, 1, 2_500));
             c.band = uint16(bound(c.band, 0, 800));
             c.tau = uint16(bound(c.tau, 5, 300));
             c.period = uint8(bound(c.period, 1, 60));
         }
         bool on = _engine().poolWord(ids[p]).cfOn();
-        bool ok = !on && c.mode <= 1 && c.k != 0 && c.k <= 256 && c.cfCap != 0 && c.cfCap <= 2_500 && c.band <= 800
-            && c.tau >= 5 && c.tau <= 300 && c.period != 0 && c.period <= 60 && uint256(c.period) < _maxAge(c.tau);
+        bool ok = !on && c.mode <= 1 && c.k != 0 && (c.mode == 1 || c.k <= 256) && c.cfCap != 0 && c.cfCap <= 2_500
+            && c.band <= 800 && c.tau >= 5 && c.tau <= 300 && c.period != 0 && c.period <= 60
+            && uint256(c.period) < _maxAge(c.tau);
         (bool landed_, bytes memory err) = _callHook(
             abi.encodeCall(FablesFeeEngine.configureCF, (ids[p], c.mode, c.k, c.cfCap, c.band, c.tau, c.period))
         );
