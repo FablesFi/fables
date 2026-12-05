@@ -395,7 +395,11 @@ abstract contract FablesLedgerV2 is FablesHookCore, ERC6909, ReentrancyGuardTran
         uint256 balance = address(this).balance;
         uint256 refund = balance > pre ? balance - pre : 0;
         if (refund == 0) return;
-        (bool success,) = msg.sender.call{value: refund}("");
+        bool success;
+        // only the success flag is used, so no return data is copied
+        assembly ("memory-safe") {
+            success := call(gas(), caller(), refund, 0, 0, 0, 0)
+        }
         if (!success) revert RefundFailed();
     }
 

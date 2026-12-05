@@ -93,6 +93,26 @@ contract RejectsETH {
     }
 }
 
+/// @notice Depositor that answers an ETH refund with `size` bytes of return data.
+contract LoudReceiver {
+    uint256 public size;
+
+    function setSize(uint256 size_) external {
+        size = size_;
+    }
+
+    function depositInto(FablesLedgerV2 hook, PoolKey calldata key, uint128 liq) external payable {
+        hook.deposit{value: msg.value}(key, -600, 600, liq, uint128(msg.value), type(uint128).max, block.timestamp);
+    }
+
+    fallback() external payable {
+        uint256 n = size;
+        assembly {
+            return(0, n)
+        }
+    }
+}
+
 /// @notice FablesLedgerV2 refusal branches: claim-fee and sink validation, gate probes, payout sentinels, deadlines,
 ///         native refunds, staking and transfer guards, pause bounds and sweeps.
 contract LedgerEdgesTest is Test, Deployers {
@@ -424,6 +444,42 @@ contract LedgerEdgesTest is Test, Deployers {
         (bool ok, bytes memory ret) = hookAddr.call{value: 1}("");
         assertFalse(ok);
         assertEq(bytes4(ret), FablesNativeETHV2.UnauthorizedETHSender.selector);
+    }
+
+    /// Gas of a native deposit by `r` whose refund is answered with `size` bytes; the state is rolled back.
+    function _depositGas(LoudReceiver r, uint256 size) internal returns (uint256 used) {
+        r.setSize(size);
+        uint256 snap = vm.snapshotState();
+        uint256 g = gasleft();
+        r.depositInto{value: 1 ether}(hook, nkey, 1e15);
+        used = g - gasleft();
+        assertEq(hookAddr.balance, 0, "the unspent ETH was refunded");
+        vm.revertToState(snap);
+    }
+
+    /// The refund copies no return data: a depositor that answers it with 1 MB pays for producing that answer once,
+    /// not a second time for the hook to copy it.
+    function test_nativeRefund_copiesNoReturnData() public {
+        LoudReceiver r = new LoudReceiver();
+        IERC20Minimal(Currency.unwrap(currency1)).transfer(address(r), 1e21);
+        vm.prank(address(r));
+        IERC20Minimal(Currency.unwrap(currency1)).approve(hookAddr, type(uint256).max);
+
+        uint256 quiet = _depositGas(r, 0);
+        uint256 loud = _depositGas(r, 1 << 20);
+
+        // what the receiver itself spends to answer with 1 MB, measured by a call that copies nothing
+        r.setSize(1 << 20);
+        address to = address(r);
+        bool ok;
+        uint256 g = gasleft();
+        assembly {
+            ok := call(gas(), to, 1, 0, 0, 0, 0)
+        }
+        uint256 answer = g - gasleft();
+        assertTrue(ok);
+        assertGt(answer, 2_000_000, "1 MB of return data is expensive to produce");
+        assertLt(loud - quiet, answer + answer / 2, "the hook paid to copy the refund's return data");
     }
 
     function test_transfer_guards() public {
