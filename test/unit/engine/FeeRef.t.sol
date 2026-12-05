@@ -79,7 +79,7 @@ contract FeeRefTest is Test {
     function _boundedCF(uint8 mode, CFIn memory p) internal pure returns (uint256) {
         return _cf(
             mode & 1,
-            uint16(bound(p.k, 1, 256)),
+            uint16(bound(p.k, 1, mode & 1 == 1 ? type(uint16).max : 256)),
             uint24(bound(p.cfCap, 0, 2_500)),
             uint16(bound(p.band16, 0, 800)),
             uint16(bound(p.tau, 5, 300)),
@@ -249,8 +249,9 @@ contract FeeRefTest is Test {
         pure
     {
         tick = int24(bound(tick, -887_272, 887_272));
-        uint256 cont = _boundedCF(0, p);
+        // one word for both modes, over mode 1's slope range: the mirror holds at any slope
         uint256 rev = _boundedCF(1, p);
+        uint256 cont = rev & ~(uint256(1) << FeeRef.CF_MODE_SHIFT);
         (uint256 sC, uint256 nC) = FeeRef.cfStep(cont, tick, zeroForOne, nowTs);
         (uint256 sR, uint256 nR) = FeeRef.cfStep(rev, tick, !zeroForOne, nowTs);
         assertEq(sC, sR, "reverse(dir) != continuation(!dir)");

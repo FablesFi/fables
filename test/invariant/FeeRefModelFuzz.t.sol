@@ -76,7 +76,7 @@ contract FeeRefModelFuzzTest is Test {
                 tLast: uint40(NOW - bound(i.dt, 0, 400)),
                 anchor: int32(int256(c.tick) * 256 + int256(bound(i.anchorTicks, -5_000, 5_000)) * 256),
                 decay1: FeeRef.decay1Q32(tau),
-                kQ8: uint16(bound(i.k, 1, 256)),
+                kQ8: uint16(bound(i.k, 1, i.mode % 2 == 1 ? type(uint16).max : 256)),
                 cfCap: uint24(bound(i.cfCap, 1, 2_500)),
                 band16: uint16(bound(i.band16, 0, 800)),
                 maxAge: uint8(maxAge),
