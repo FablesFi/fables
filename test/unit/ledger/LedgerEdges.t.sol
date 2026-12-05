@@ -362,6 +362,88 @@ contract LedgerEdgesTest is Test, Deployers {
         vm.stopPrank();
     }
 
+    function _fund(address who) internal {
+        IERC20Minimal(Currency.unwrap(currency0)).transfer(who, 1e24);
+        IERC20Minimal(Currency.unwrap(currency1)).transfer(who, 1e24);
+        vm.startPrank(who);
+        IERC20Minimal(Currency.unwrap(currency0)).approve(hookAddr, type(uint256).max);
+        IERC20Minimal(Currency.unwrap(currency1)).approve(hookAddr, type(uint256).max);
+        vm.stopPrank();
+    }
+
+    /// Raises the rate to 10% and reopens the range's backlog at it (bob's claim syncs the range).
+    function _raiseAndReopen(address bob) internal {
+        hook.setClaimFeeBps(key, 1_000);
+        vm.prank(bob);
+        hook.claimFees(key, -600, 600, bob, 2_000);
+        _fees();
+        assertEq(hook.effectiveClaimFee(rid), 1_000, "the open backlog is at the raised rate");
+    }
+
+    function _claimPaysBooked(address who) internal {
+        (uint128 owed0, uint128 owed1) = (hook.userPosition(rid, who).owed0, hook.userPosition(rid, who).owed1);
+        assertGt(uint256(owed0) + owed1, 0, "fees were booked");
+        (uint256 b0, uint256 b1) = (currency0.balanceOf(who), currency1.balanceOf(who));
+        vm.prank(who);
+        hook.claimFees(key, -600, 600, who, 0);
+        assertEq(currency0.balanceOf(who) - b0, owed0, "paid exactly the booked currency0");
+        assertEq(currency1.balanceOf(who) - b1, owed1, "paid exactly the booked currency1");
+    }
+
+    /// The claim-fee bound guards the cut the call's own sync takes: a holder who withdrew has none to take.
+    function test_claimFeeBound_notCheckedAfterAFullWithdraw() public {
+        address bob = makeAddr("lg.bob");
+        _fund(bob);
+        hook.setClaimFee(key, new Currency[](0), 500, sink);
+        _deposit(alice, 1e18);
+        _deposit(bob, 1e18);
+        _fees();
+        vm.prank(alice);
+        hook.withdraw(key, -600, 600, 1e18, alice, 0, 0, block.timestamp);
+        _raiseAndReopen(bob);
+
+        // bob holds unstaked shares: the bound still binds, in both doors
+        vm.startPrank(bob);
+        vm.expectRevert(FablesLedgerV2.ClaimFeeAboveMax.selector);
+        hook.claimFees(key, -600, 600, bob, 999);
+        vm.expectRevert(FablesLedgerV2.ClaimFeeAboveMax.selector);
+        hook.withdrawAndClaim(key, -600, 600, 1, bob, 0, 0, block.timestamp, 999);
+        vm.stopPrank();
+
+        // alice holds no shares: a zero bound pays her booked fees in full
+        _claimPaysBooked(alice);
+    }
+
+    /// Staked shares earn no holder fees, so a holder whose shares are all staked is not bound either.
+    function test_claimFeeBound_notCheckedWhenFullyStaked() public {
+        address bob = makeAddr("lg.bob");
+        _fund(bob);
+        hook.setBallotGate(address(gate));
+        hook.setClaimFee(key, new Currency[](0), 500, sink);
+        _deposit(alice, 1e18);
+        _deposit(bob, 1e18);
+        _fees();
+        vm.prank(alice);
+        hook.stake(key, -600, 600, 5e17, 0);
+        _raiseAndReopen(bob);
+
+        // half of alice's shares are unstaked: the bound binds
+        vm.prank(alice);
+        vm.expectRevert(FablesLedgerV2.ClaimFeeAboveMax.selector);
+        hook.claimFees(key, -600, 600, alice, 999);
+
+        // all staked: her fees booked so far are net, and a zero bound pays them in full
+        vm.prank(alice);
+        hook.stake(key, -600, 600, 5e17, 0);
+        _fees();
+        _claimPaysBooked(alice);
+
+        // the same holds for withdrawAndClaim: staked shares gave her nothing more to claim
+        vm.prank(alice);
+        hook.withdrawAndClaim(key, -600, 600, 1e18, alice, 0, 0, block.timestamp, 0);
+        assertEq(hook.balanceOf(alice, rid), 0, "withdrawn");
+    }
+
     function test_principalBounds() public {
         (uint256 e0,) = _quote(1e18);
         vm.prank(alice);
