@@ -136,6 +136,14 @@ Role-to-function bindings are AccessManager configuration set at deployment; ADM
   (`setMinimumFee`, default 0 = no minimum; no discount goes below it; lowering it restarts the falling fee).
   Quote with `getFee`, `currentFee` or `feeFor`: an off-chain StablePair model must also apply that floor and the
   minimum, and treat a lowering `MinimumFeeSet` as a fee-state reset, like `FeeConfigUpdated`.
+- **Stable fee where liquidity ends:** a block's fee is set from the pool price before the block's first swap (as in
+  StablePair). Where no liquidity is left beyond the price on the side away from the reference, a swap with a price
+  limit further out moves the price without trading anything, at no cost, and from the next block swaps back pay the fee
+  of that price, up to the 10% cap, on the liquidity nearer the reference. The same kind of swap moves the price back,
+  which restarts the falling fee. With `targetMultiplier` at 100 the fee then falls until swaps back pay again, unless the
+  move is repeated; below 100 it settles at a level set by the parked price, so swaps back can stay unprofitable until
+  the price is moved back. Liquidity beyond the price makes such a move trade against it, at a cost in proportion. No
+  principal or booked fee is affected, and swaps away from the reference are priced as before.
 - **LP receipts (ERC-6909):** a transfer of 0 reverts; staked receipts must be unstaked before they move (transferable =
   `balanceOf - userPosition(...).staked`); transfers stop during a pause and during any ledger call (for example inside a native-ETH refund), approvals do
   not; a transfer to `address(0)` succeeds and those shares can no longer be withdrawn.
