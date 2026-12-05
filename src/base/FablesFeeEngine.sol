@@ -87,8 +87,8 @@ abstract contract FablesFeeEngine is FablesHookCore {
     uint40 public constant RAISE_INTERVAL = 60;
     uint16 public constant MAX_DISCOUNT_BPS = 5_000;
     uint40 public constant MAX_DISCOUNT_TERM = 90 days;
-    /// @notice CF bounds: slope <= 1.0 (Q8), surcharge <= 25 bp, dead band <= 50 bp (1/16 tick), tau 5..300 s,
-    ///         update period 1..60 s and below maxAge = min(255, 5 * tau) seconds.
+    /// @notice CF bounds: slope <= 1.0 (Q8) in mode 0 and any 16-bit slope in mode 1, surcharge <= 25 bp, dead band
+    ///         <= 50 bp (1/16 tick), tau 5..300 s, update period 1..60 s and below maxAge = min(255, 5 * tau) seconds.
     uint16 public constant MAX_CF_K_Q8 = 256;
     uint24 public constant MAX_CF_CAP = 2_500;
     uint16 public constant MAX_CF_BAND16 = 800;
@@ -305,6 +305,9 @@ abstract contract FablesFeeEngine is FablesHookCore {
 
     /// @notice Sets a pool's CF parameters and anchors it at the current tick; does not switch it on.
     /// @param mode 0 = continuation, 1 = reverse.
+    /// @param kQ8 Slope, at most `MAX_CF_K_Q8` in mode 0. Mode 1 takes any slope: the surcharge of a move back falls as
+    ///        the price nears the anchor, so a split move pays less than one swap unless the slope is steep enough to
+    ///        charge `cfCap` from the first tick past the band (65535: a flat surcharge).
     /// @dev kQ8 and cfCap must be non-zero (kQ8 == 0 is the killed state). Reverts `CFActive` while on, so the anchor
     ///      cannot be picked by moving the price first; `setCFActive(true)` re-anchors at its own tick, inside the
     ///      caller's bounds and by its deadline.
@@ -320,9 +323,9 @@ abstract contract FablesFeeEngine is FablesHookCore {
         if (maxAge > MAX_CF_AGE) maxAge = MAX_CF_AGE;
         // period >= maxAge would make every anchor write a full snap
         if (
-            mode > FeeRef.CF_MODE_REVERSE || kQ8 == 0 || kQ8 > MAX_CF_K_Q8 || cfCap == 0 || cfCap > MAX_CF_CAP
-                || band16 > MAX_CF_BAND16 || tau < MIN_CF_TAU || tau > MAX_CF_TAU || period == 0
-                || period > MAX_CF_PERIOD || period >= maxAge
+            mode > FeeRef.CF_MODE_REVERSE || kQ8 == 0 || (mode == FeeRef.CF_MODE_CONTINUATION && kQ8 > MAX_CF_K_Q8)
+                || cfCap == 0 || cfCap > MAX_CF_CAP || band16 > MAX_CF_BAND16 || tau < MIN_CF_TAU || tau > MAX_CF_TAU
+                || period == 0 || period > MAX_CF_PERIOD || period >= maxAge
         ) revert InvalidCF();
         (, int24 tick,,) = poolManager.getSlot0(poolId);
         _cf[poolId] = FeeRef.packCF(

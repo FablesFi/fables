@@ -112,7 +112,13 @@ Role-to-function bindings are AccessManager configuration set at deployment; ADM
   PoolManager. Those positions share swap fees pro rata (including just-in-time liquidity), get no receipts, pay no claim fee and
   are not stopped by a pause.
 - **Continuation fee:** a soft surcharge on swaps that extend the move since its anchor (mode 0; a trader can avoid it by
-  first trading back) or that reverse it (mode 1). The anchor follows the price with a fade time `tau`, updated at most
+  first trading back) or that reverse it (mode 1). The rate is read from the price before the swap and applies to the
+  whole swap, so a swap that starts at the anchor pays no surcharge, and in mode 1 a move back to the anchor in N swaps
+  pays about `(N + 1) / 2N` of the one-swap surcharge while the surcharge is below `cfCap`. Mode 1 therefore also takes
+  slopes above 1.0, up to a flat surcharge of `cfCap` from the first tick past the dead band (`kQ8 = 65535`), which a split
+  does not reduce; use it with a dead band, since any move past the band then makes the next swap back pay `cfCap`. With
+  either setting a swap that runs into the band or past the anchor is charged on all of it, and cutting it there avoids
+  that part. The anchor follows the price with a fade time `tau`, updated at most
   once per `period`; if no swap updates it for min(255 s, 5 x tau) it snaps to the price, so on a quiet pool a fade time
   above 51 s ends abruptly at 255 s.
 - **Discounts** are keyed on the PoolManager caller (the router). `currentFee` is the fee without a discount; a quoter

@@ -88,7 +88,7 @@ abstract contract FullTestBase is Test, Deployers {
 
     function _legalCF(CFParams memory p) internal pure returns (uint256) {
         p.mode = uint8(bound(p.mode, 0, 1));
-        p.k = uint16(bound(p.k, 1, 256));
+        p.k = uint16(bound(p.k, 1, p.mode == 1 ? type(uint16).max : 256));
         p.cfCap = uint24(bound(p.cfCap, 1, 2_500));
         p.band16 = uint16(bound(p.band16, 0, 800));
         p.tau = uint16(bound(p.tau, 5, 300));
