@@ -76,7 +76,7 @@ Access control is an OpenZeppelin `AccessManager`. Hooks are immutable (no proxy
 | Role | Can | Cannot |
 |---|---|---|
 | ADMIN | configure pools and fee bands, set sinks and the claim fee, grant roles | move LP principal, set a fee above 10%, un-configure a pool |
-| FEE_POKER | move each side's fee within [max(floor, 50% of base), min(pool cap, category cap)] for at most 72 h, raising at most one step per 60 s; turn the continuation fee (a surcharge of at most 25 bp, within the pool cap) on or re-anchor it, only at a tick inside the range the call gives and by its deadline, or off | leave those bounds |
+| FEE_POKER | move each side's fee within [max(floor, 50% of base rounded down to whole pips), min(pool cap, category cap)] for at most 72 h, raising at most one step per 60 s; turn the continuation fee (a surcharge of at most 25 bp, within the pool cap) on or re-anchor it, only at a tick inside the range the call gives and by its deadline, or off | leave those bounds |
 | PAUSER | pause deposits, claims, stakes, transfers and revenue sweeps for up to 7 days per call; clear pokes; switch off the continuation fee; revoke discounts | pause `withdraw` or `unstake` |
 | DISCOUNT_ADMIN | list senders for a discount that never raises a fee or goes below the floor | raise any fee |
 | REVENUE_OPS | set the claim fee, at most 20% of LP fees | touch principal |
