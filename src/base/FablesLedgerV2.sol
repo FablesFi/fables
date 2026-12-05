@@ -433,7 +433,7 @@ abstract contract FablesLedgerV2 is FablesHookCore, ERC6909, ReentrancyGuardTran
     }
 
     /// @notice `withdraw` plus payout of the caller's accrued fees to `to`, in one call.
-    /// @param maxFeeBps Highest claim-fee rate the caller accepts (10_000 = no bound).
+    /// @param maxFeeBps Highest claim-fee rate the caller accepts (10_000 = no bound); see `claimFees`.
     /// @dev Unlike `withdraw`, pausable, and reverts on the bound or a failed fee transfer.
     function withdrawAndClaim(
         PoolKey calldata key,
@@ -447,7 +447,7 @@ abstract contract FablesLedgerV2 is FablesHookCore, ERC6909, ReentrancyGuardTran
         uint16 maxFeeBps
     ) external nonReentrant whenPoolNotPaused(key.toId()) {
         uint256 id = rangeId(key.toId(), tickLower, tickUpper);
-        if (_effectiveClaimFee(id) > maxFeeBps) revert ClaimFeeAboveMax();
+        _checkClaimFeeBound(id, maxFeeBps);
 
         _withdrawTo(key, tickLower, tickUpper, liquidity, to, amount0Min, amount1Min, deadline);
 
@@ -499,7 +499,8 @@ abstract contract FablesLedgerV2 is FablesHookCore, ERC6909, ReentrancyGuardTran
     }
 
     /// @notice Syncs the range and pays the caller's accrued fees (net of the claim fee) to `to`.
-    /// @param maxFeeBps Highest claim-fee rate the caller accepts (10_000 = no bound).
+    /// @param maxFeeBps Highest claim-fee rate the caller accepts (10_000 = no bound). Not checked for a caller with no
+    ///        unstaked shares in the range: the sync books nothing for them, and their booked fees are already net.
     // slither-disable-next-line reentrancy-no-eth
     function claimFees(PoolKey calldata key, int24 tickLower, int24 tickUpper, address to, uint16 maxFeeBps)
         external
@@ -511,7 +512,7 @@ abstract contract FablesLedgerV2 is FablesHookCore, ERC6909, ReentrancyGuardTran
         _checkPayoutTarget(to);
         _checkKey(key);
         uint256 id = rangeId(key.toId(), tickLower, tickUpper);
-        if (_effectiveClaimFee(id) > maxFeeBps) revert ClaimFeeAboveMax();
+        _checkClaimFeeBound(id, maxFeeBps);
         // no free sync for strangers; a holder who withdrew can still claim what is owed
         UserPosition storage claimant = _positions[id][msg.sender];
         if (balanceOf[msg.sender][id] == 0 && claimant.owed0 == 0 && claimant.owed1 == 0) {
@@ -749,6 +750,12 @@ abstract contract FablesLedgerV2 is FablesHookCore, ERC6909, ReentrancyGuardTran
         }
         ballotGate = gate;
         emit BallotGateSet(gate);
+    }
+
+    /// @dev The bound guards the cut the coming sync takes, which reaches only the caller's unstaked shares.
+    function _checkClaimFeeBound(uint256 id, uint16 maxFeeBps) internal view {
+        if (balanceOf[msg.sender][id] == _positions[id][msg.sender].staked) return;
+        if (_effectiveClaimFee(id) > maxFeeBps) revert ClaimFeeAboveMax();
     }
 
     function _effectiveClaimFee(uint256 id) internal view returns (uint16) {
