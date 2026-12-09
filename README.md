@@ -196,5 +196,6 @@ files marked MIT (see `licenses/MIT_LICENSE`).
 
 ## Status and security
 
-Not yet externally audited. Report security issues privately to security@fables.fi. Automated pre-audit reports and
+Audited by Sherlock (November to December 2026): no High or Medium severity issue, seven Low/Info, all resolved or
+acknowledged. Report: [`security/audits/`](security/audits/). Report security issues privately to security@fables.fi. Automated pre-audit reports and
 their resolution: [`security/pre-audits/`](security/pre-audits/).
